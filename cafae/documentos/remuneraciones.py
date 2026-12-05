@@ -41,7 +41,19 @@ BORDER_TOTAL_YELLOW = Border(left=THIN, right=THIN, top=THIN, bottom=DOUBLE)
 FORMATO_MONEDA = '#,##0.00'
 
 
-def generar_excel_remuneraciones(info_planilla: dict, filas_detalle: list[dict], monto_gestion_externo: float = None) -> bytes:
+def _monto(metas: dict, codigo: str) -> Decimal:
+    """Monto ejecutado de una meta en Decimal; cero si la planilla no la trae."""
+    return metas.get(codigo, Decimal('0.00'))
+
+
+def generar_excel_remuneraciones(info_planilla: dict, filas_detalle: list[dict],
+                                 monto_gestion_externo: Decimal | float | None = None) -> bytes:
+    """Hoja de trabajo de remuneraciones.
+
+    Todos los montos se acumulan y se comparan en `Decimal`; los `float` solo
+    entran por la firma opcional `monto_gestion_externo`, que se normaliza antes
+    de tocar la aritmética, y openpyxl los serializa al escribir la celda.
+    """
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "CAFAE - REMUNERACIONES"
@@ -114,7 +126,11 @@ def generar_excel_remuneraciones(info_planilla: dict, filas_detalle: list[dict],
     subtotal_cells = []
 
     if tipo == 'SEDE':
-        val_gestion = float(sum(metas_dict.values())) if monto_gestion_externo is None else float(monto_gestion_externo)
+        val_gestion = (
+            sum(metas_dict.values(), Decimal('0.00'))
+            if monto_gestion_externo is None
+            else Decimal(str(monto_gestion_externo))
+        )
         meta_gestion = '33'
         for m in metas_dict.keys():
             if m in ('1', '33'):
@@ -143,12 +159,12 @@ def generar_excel_remuneraciones(info_planilla: dict, filas_detalle: list[dict],
 
         # 1. Grupo Educación Básica (047 EDUCAC.BASICA)
         basica_children = []
-        if float(metas_dict.get('11', 0.0)) > 0:
-            basica_children.append(('103 EDUC.INICIAL', 11, float(metas_dict['11'])))
-        if float(metas_dict.get('12', 0.0)) > 0:
-            basica_children.append(('104 PRIMARIA', 12, float(metas_dict['12'])))
-        if float(metas_dict.get('14', 0.0)) > 0:
-            basica_children.append(('105 EDUCACION SECUNDARIA', 14, float(metas_dict['14'])))
+        if _monto(metas_dict, '11') > 0:
+            basica_children.append(('103 EDUC.INICIAL', 11, _monto(metas_dict, '11')))
+        if _monto(metas_dict, '12') > 0:
+            basica_children.append(('104 PRIMARIA', 12, _monto(metas_dict, '12')))
+        if _monto(metas_dict, '14') > 0:
+            basica_children.append(('105 EDUCACION SECUNDARIA', 14, _monto(metas_dict, '14')))
 
         if basica_children:
             header_row = row_idx
@@ -190,10 +206,10 @@ def generar_excel_remuneraciones(info_planilla: dict, filas_detalle: list[dict],
 
         # 2. Grupo Básica Alternativa (106 EDUC.BASICA ALTER.)
         eba_children = []
-        if float(metas_dict.get('43', 0.0)) > 0:
-            eba_children.append(('EBA Ciclo Inicial e Intermedio', 43, float(metas_dict['43'])))
-        if float(metas_dict.get('44', 0.0)) > 0:
-            eba_children.append(('EBA Ciclo Avanzado', 44, float(metas_dict['44'])))
+        if _monto(metas_dict, '43') > 0:
+            eba_children.append(('EBA Ciclo Inicial e Intermedio', 43, _monto(metas_dict, '43')))
+        if _monto(metas_dict, '44') > 0:
+            eba_children.append(('EBA Ciclo Avanzado', 44, _monto(metas_dict, '44')))
 
         if eba_children:
             header_row = row_idx
@@ -235,10 +251,10 @@ def generar_excel_remuneraciones(info_planilla: dict, filas_detalle: list[dict],
 
         # 3. Grupo Educación Especial (107 EDUCAC. ESPECIAL)
         esp_children = []
-        if float(metas_dict.get('29', 0.0)) > 0:
-            esp_children.append(('Especial Inicial', 29, float(metas_dict['29'])))
-        if float(metas_dict.get('30', 0.0)) > 0:
-            esp_children.append(('Especial Primaria', 30, float(metas_dict['30'])))
+        if _monto(metas_dict, '29') > 0:
+            esp_children.append(('Especial Inicial', 29, _monto(metas_dict, '29')))
+        if _monto(metas_dict, '30') > 0:
+            esp_children.append(('Especial Primaria', 30, _monto(metas_dict, '30')))
 
         if esp_children:
             header_row = row_idx
@@ -280,7 +296,7 @@ def generar_excel_remuneraciones(info_planilla: dict, filas_detalle: list[dict],
             subtotal_cells.append(f'C{header_row}')
 
         # 4. Educación Técnico Productiva (049 EDUCAC. TEC.PRODUCT.)
-        val_cetpro = float(metas_dict.get('42', 0.0))
+        val_cetpro = _monto(metas_dict, '42')
         if val_cetpro > 0:
             ws[f'A{row_idx}'] = "049 EDUCAC. TEC.PRODUCT."
             ws[f'A{row_idx}'].font = FONT_PROGRAMA_BOLD
@@ -304,7 +320,7 @@ def generar_excel_remuneraciones(info_planilla: dict, filas_detalle: list[dict],
         # 5. Otras metas adicionales registradas
         codigos_estandar = {'11', '12', '14', '43', '44', '29', '30', '42'}
         for m, monto_dec in metas_dict.items():
-            if m not in codigos_estandar and float(monto_dec) > 0:
+            if m not in codigos_estandar and monto_dec > 0:
                 info = metas_info.get(m, {})
                 desc = info.get('descripcion') or f"Meta {info.get('raw_codigo', m)}"
                 ws[f'A{row_idx}'] = desc
@@ -312,7 +328,7 @@ def generar_excel_remuneraciones(info_planilla: dict, filas_detalle: list[dict],
                 ws[f'B{row_idx}'] = info.get('raw_codigo', m)
                 ws[f'B{row_idx}'].font = FONT_META
                 ws[f'B{row_idx}'].alignment = Alignment(horizontal="center")
-                ws[f'C{row_idx}'] = float(monto_dec)
+                ws[f'C{row_idx}'] = monto_dec
                 ws[f'C{row_idx}'].font = FONT_MONEY
                 ws[f'C{row_idx}'].number_format = FORMATO_MONEDA
                 ws[f'C{row_idx}'].alignment = Alignment(horizontal="right")

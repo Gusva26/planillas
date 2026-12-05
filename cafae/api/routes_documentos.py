@@ -1,6 +1,6 @@
 """Rutas para la generación y descarga de documentos oficiales."""
 import os
-from typing import Annotated
+from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from cafae.api.deps import require_permission
@@ -135,12 +135,14 @@ def descargar_cuadernillo_boletas(version_id: int, user: Annotated[dict, Depends
 def descargar_banco_txt(
     version_id: int,
     user: Annotated[dict, Depends(require_permission(PERMISO_TXT))],
-    tipo_transaccion: str = '041'
+    tipo_transaccion: Literal['041', '341'] = '041'
 ):
-    """Genera y descarga el archivo TXT para el Banco de la Nación (28 caracteres por fila)."""
+    """Genera y descarga el archivo TXT para el Banco de la Nación (28 caracteres por fila).
+
+    El tipo se declara como `Literal`: FastAPI responde `422` por un valor
+    inválido y OpenAPI lo publica como valido, sin corregirlo en silencio.
+    """
     _exigir_txt_habilitado()
-    if tipo_transaccion not in ('041', '341'):
-        tipo_transaccion = '041'
 
     v_info, filas, _ = _get_contexto_version(
         user['token'], version_id, permission=PERMISO_TXT)
@@ -158,12 +160,10 @@ def descargar_banco_txt(
 def obtener_resumen_banco_txt(
     version_id: int,
     user: Annotated[dict, Depends(require_permission(PERMISO_TXT))],
-    tipo_transaccion: str = '041'
+    tipo_transaccion: Literal['041', '341'] = '041'
 ):
     """Retorna las estadísticas del archivo bancario sin descargar el archivo."""
     _exigir_txt_habilitado()
-    if tipo_transaccion not in ('041', '341'):
-        tipo_transaccion = '041'
 
     v_info, filas, _ = _get_contexto_version(
         user['token'], version_id, permission=PERMISO_TXT)

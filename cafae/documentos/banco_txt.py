@@ -25,7 +25,9 @@ def formatear_linea_banco(cuenta: str, monto: Decimal | float, tipo_transaccion:
     """
     codigo = str(tipo_transaccion).strip()
     if codigo not in ('041', '341'):
-        codigo = '041'
+        raise ValueError(
+            f"Código de transacción '{tipo_transaccion}' no válido: use '041' o '341'."
+        )
         
     # Limpiar número de cuenta: solo dígitos
     digitos_cta = re.sub(r'\D', '', str(cuenta or ''))
